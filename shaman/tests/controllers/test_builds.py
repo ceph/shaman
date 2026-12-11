@@ -162,6 +162,28 @@ class TestApiProjectController(object):
         app.post_json('/api/builds/ceph/', params=data)
         assert Build.get(1).status == 'completed'
 
+    def test_container_image(self, app):
+        # not reported, reported but not pushed yet, pushed, and then a POST
+        # that doesn't mention it
+        image = 'quay.ceph.io/ceph-ci/ceph:sha1'
+        steps = [
+            (dict(status='queued'), None),
+            (dict(status='started', container_image=''), ''),
+            (dict(status='completed'), ''),
+            (dict(status='completed', container_image=image), image),
+            (dict(status='completed'), image),
+        ]
+        for post, expected in steps:
+            app.post_json('/api/builds/ceph/', params=dict(self.data, **post))
+            builds = app.get('/api/builds/ceph/master/sha1/').json
+            assert [b['container_image'] for b in builds] == [expected]
+
+    def test_container_image_is_shown(self, app):
+        image = 'quay.ceph.io/ceph-ci/ceph:sha1'
+        app.post_json('/api/builds/ceph/', params=dict(
+            self.data, status='completed', container_image=image))
+        assert image in app.get('/builds/ceph/master/sha1/default/1/').text
+
     def test_lists_refs(self, app):
         app.post_json('/api/builds/ceph/', params=self.data)
         result = app.get('/api/builds/ceph/')
