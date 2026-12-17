@@ -74,6 +74,10 @@ class ProjectAPIController(object):
             status=request.json.get("status"),
             distro_arch=request.json.get("distro_arch"),
         )
+        # only when the caller sends it, or a later POST without it would
+        # lose the image
+        if "container_image" in request.json:
+            data["container_image"] = request.json["container_image"]
         if request.json["status"] == "completed":
             data["completed"] = datetime.datetime.now(datetime.timezone.utc)
         if not build:

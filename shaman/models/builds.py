@@ -27,6 +27,9 @@ class Build(Base):
     completed = Column(DateTime(timezone=True), index=True)
     modified = Column(DateTime(timezone=True), index=True)
     status = Column(String(256), index=True)
+    # the container image pushed for this build. Empty when the build reports
+    # on its container but hasn't pushed it, NULL when it doesn't report on it
+    container_image = Column(String(256))
     extra = deferred(Column(JSONType()))
 
     project_id = Column(Integer, ForeignKey('projects.id'))
@@ -45,6 +48,7 @@ class Build(Base):
         'distro_version',
         'completed',
         'distro_arch',
+        'container_image',
     ]
 
     def __init__(self, project, **kwargs):
@@ -91,6 +95,7 @@ class Build(Base):
             distro_codename=codename,
             distro=self.distro,
             distro_arch=self.distro_arch,
+            container_image=self.container_image,
         )
 
     def get_url(self, up_to_part=None):
