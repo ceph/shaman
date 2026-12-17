@@ -83,6 +83,10 @@ api_key = 'secret'
 # out of the pool.
 health_check_retries = 3
 
+# A build that a builder started and has not updated for this many hours is
+# marked failed. 0 disables this.
+stale_build_hours = 168
+
 # if this file exists the check at /_health/ will fail
 fail_check_trigger_path = "/tmp/fail_check"
 

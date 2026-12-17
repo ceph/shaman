@@ -127,6 +127,22 @@ class Build(Base):
         return url
 
 
+def fail_stale_builds(hours):
+    """
+    Mark builds failed that a builder started and then did not update for
+    ``hours``. A builder that crashes or loses its connection never reports
+    the failure, and the build would otherwise show as in progress forever.
+
+    Queued builds are left alone: the build API finds them by that status
+    when the build starts.
+    """
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)
+    return Build.query.filter(
+        Build.status.in_(('started', 'building')),
+        Build.modified < cutoff,
+    ).update({'status': 'failed'}, synchronize_session=False)
+
+
 # listen for timestamp modifications
 listen(Build, 'before_insert', update_timestamp)
 listen(Build, 'before_update', update_timestamp)
