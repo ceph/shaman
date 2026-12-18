@@ -1,3 +1,7 @@
+import datetime
+
+from pecan import conf
+
 from shaman.models import Build, Project, commit
 
 
@@ -188,6 +192,52 @@ class TestApiProjectController(object):
         app.post_json('/api/builds/ceph/', params=self.data)
         result = app.get('/api/builds/ceph/')
         assert "master" in result.json
+
+    def backdate(self, build_id, hours):
+        # a bulk update, so that the listener does not reset 'modified'
+        modified = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)
+        Build.query.filter_by(id=build_id).update({'modified': modified})
+        commit()
+
+    def test_stale_started_build_is_failed(self, app):
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='old'))
+        self.backdate(1, 169)
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='new'))
+        assert Build.get(1).status == 'failed'
+        assert Build.get(2).status == 'started'
+
+    def test_recent_started_build_is_kept(self, app):
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='old'))
+        self.backdate(1, 167)
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='new'))
+        assert Build.get(1).status == 'started'
+
+    def test_stale_queued_and_completed_builds_are_kept(self, app):
+        data = get_build_data(sha1='queued', status='queued', url='jenkins.ceph.com/trigger')
+        app.post_json('/api/builds/ceph/', params=data)
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='done', status='completed'))
+        self.backdate(1, 336)
+        self.backdate(2, 336)
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='new'))
+        assert Build.get(1).status == 'queued'
+        assert Build.get(2).status == 'completed'
+
+    def test_stale_build_can_still_complete(self, app):
+        app.post_json('/api/builds/ceph/', params=self.data)
+        self.backdate(1, 169)
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='new'))
+        assert Build.get(1).status == 'failed'
+        app.post_json('/api/builds/ceph/', params=get_build_data(status='completed'))
+        assert Build.get(1).status == 'completed'
+        assert len(Build.query.all()) == 2
+
+    def test_stale_build_hours_zero_disables(self, app):
+        # the config fixture loads a fresh config for each test
+        conf.stale_build_hours = 0
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='old'))
+        self.backdate(1, 500)
+        app.post_json('/api/builds/ceph/', params=get_build_data(sha1='new'))
+        assert Build.get(1).status == 'started'
 
 
 class TestProjectsAPIController(object):

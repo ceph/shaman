@@ -1,9 +1,10 @@
 import datetime
 
-from pecan import expose, abort, request
+from pecan import expose, abort, request, conf
 from pecan.secure import secure
 
 from shaman.models import Project, Build
+from shaman.models.builds import fail_stale_builds
 from shaman.auth import basic_auth
 from shaman.controllers.api.builds import refs
 from shaman import models
@@ -34,6 +35,9 @@ class ProjectAPIController(object):
     def index_post(self):
         if not self.project:
             self.project = models.get_or_create(Project, name=self.project_name)
+        stale_build_hours = getattr(conf, 'stale_build_hours', 168)
+        if stale_build_hours:
+            fail_stale_builds(stale_build_hours)
         url = request.json["url"]
         # check if there is an existing build that is queued, where the URL
         # wouldn't match
